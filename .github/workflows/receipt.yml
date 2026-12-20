@@ -1,0 +1,60 @@
+name: Synthetic receipt
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  receipt:
+    if: github.run_attempt == '1' && github.repository == 'Loekaa/abs-verification-lab' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Evaluate two fixed synthetic cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os
+          def data(x):
+              return (json.dumps(x, sort_keys=True, separators=(',',':'))+'\n').encode()
+          def digest(x):
+              return hashlib.sha256(data(x)).hexdigest()
+          cases = []
+          for observed in [3,2]:
+              challenge = dict(expected=3, observed=observed)
+              ref = dict(required=3)
+              verdict = 'PASS' if observed == ref['required'] else 'HOLD'
+              cases.append(dict(challenge_sha256=digest(challenge), reference_sha256=digest(ref), result=verdict))
+          run = dict(experiment='synthetic-receipt-v1', release=False, cases=cases,
+                     repository_id=os.environ['GITHUB_REPOSITORY_ID'], revision=os.environ['GITHUB_SHA'],
+                     run=os.environ['GITHUB_RUN_ID'], attempt=os.environ['GITHUB_RUN_ATTEMPT'])
+          if run['attempt'] != '1' or [c['result'] for c in cases] != ['PASS','HOLD']:
+              raise SystemExit(1)
+          with open('synthetic.json','xb') as f:
+              f.write(data(run))
+          print(data(run).decode())
+          PY
+      - name: Attest the exact synthetic file
+        id: proof
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: synthetic.json
+          create-storage-record: false
+      - name: Show public verification bundle for offline checks
+        env:
+          PUBLIC_BUNDLE: ${{ steps.proof.outputs.bundle-path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum synthetic.json
+          python3 - <<'PY'
+          import json, os
+          with open(os.environ['PUBLIC_BUNDLE'], encoding='utf-8') as f:
+              proof = json.load(f)
+          if set(proof) != {'mediaType', 'verificationMaterial', 'dsseEnvelope'}:
+              raise SystemExit('Unexpected attestation format')
+          print('Public receipt ' + json.dumps(proof, separators=(',',':')))
+          PY
