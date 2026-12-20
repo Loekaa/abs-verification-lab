@@ -1,0 +1,126 @@
+name: Full synthetic review
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  evaluate:
+    if: github.run_attempt == '1' && github.run_number == '1' && github.repository_id == '1504678804' && github.repository_owner_id == '295641362' && github.repository == 'Loekaa/abs-verification-lab' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Review one synthetic request and 24 negative controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          # Standalone public demonstration. No project data, checkout, inputs or model.
+          import copy, hashlib, json, os
+
+          def data(obj):
+              return (json.dumps(obj, sort_keys=True, separators=(',', ':'), allow_nan=False)+'\n').encode()
+          def sha(raw):
+              return hashlib.sha256(raw).hexdigest()
+          def digest(obj):
+              return sha(data(obj))
+          def token(name):
+              return sha(('artificial-only/'+name).encode())
+
+          request = json.loads('''{"challenge":{"mandate_sha256":"19dfccb09d226630723d63703086cee7eba1929d1eb2fd19b2bdc7810ec9c403","nonce":"331a84badb1f092ef358c2b8824069fc9fe1cc688d532da3223a786a55294120","observations":{"acl":"simulated-ok","active":0,"app":"simulated-ok","candidate":{"east":{"gid":0,"links":1,"mode":420,"sha256":"8913a77ccedf47cd00ed46948d89624df3ef821f6527b8639a7b2111a1d6edc8","type":"file","uid":1002},"north":{"gid":0,"links":1,"mode":420,"sha256":"b109e043eaaf3fe46707ba5f68a9cef840247693ccbf8ffd10aa2ddb2b68b0e3","type":"file","uid":1002},"west":{"gid":0,"links":1,"mode":420,"sha256":"736aec4d6b7baf3c9bfe9ea3222517f36ab8b3c355d826923a487fee1157fc30","type":"file","uid":1002}},"compatibility":{"businessList":1,"checkpoints":2,"client":"demo-client","commit":"demo-code","consumed":true,"legacyReconciliation":1,"protocol":2,"revocations":true,"runtime":"demo-node","schemaCompatible":true,"tree":"demo-tree"},"current":{"east":{"gid":0,"links":1,"mode":420,"sha256":"021aaaa309986aafa94d3336c311e0c63a2601bf4ca84b063d3fb9b571794d90","type":"file","uid":1002},"north":{"gid":0,"links":1,"mode":420,"sha256":"918d72cb44a0c45ed2666cd2f7211e81fd050110efb69705538bc49a8c436b46","type":"file","uid":1002},"west":{"gid":0,"links":1,"mode":420,"sha256":"c270aac524c1a4fde23939c9f458d178897b2bb96a8bc1066ecd599daf57b507","type":"file","uid":1002}},"database":"simulated-ok","files":{"file1":"cdbf140d94a8f6ca77ec0bfde4366fb675421597dbb1d7ca53b7ad642b5fb4ab","file10":"65133d6520aa0c8830fb935bc234f64867b30a8d6d701cc7f22f900039888482","file11":"e109f04aaf9e2cd654f97b493c1f89bb335c3fa537c9dd01ea2b42a858f3bb93","file12":"dafe8064d69cb19cd63e67ca426e35e6a6017bb4251825182f4a302bfdd41b7e","file2":"2fa9a6b5df5893c6a65c40823ce539dcce61d96f9ad62a70a37a5d5df0c4f837","file3":"f7ef61a597927dac8fcff03b40a58a117017266a20ee010e90e5fe49b9cac11a","file4":"b6c071c9dbd949260193ff3001d873e65753ea6d2c1c39b73585092c611e3455","file5":"2c00da1305f3bed48135bdd102e98415266bb692bee6ff726c3a7bfbf7c9c2bd","file6":"911395a7e895153a790d302df28854ce97d1aaabba167ddce6a97bfde92aaac8","file7":"25d73dbfdef7f3e6f62676677937c0245415158fb4da3ae4ccd4fed319a3fcda","file8":"c83bd1ab7bb8f8d93fa73ac4aec5b7586e38fbab64dc910a782d09db60266904","file9":"59104c8e0949c3cd8e7666eae42df1c538a0fbf0c4ceeb2f8e6d02ef9bf81411"},"imageLock":"24339b989b4b7a5a7db531c010b5fb9dbe23c004787f3f9ba9e7980781a18757","killSwitch":true,"lockdown":true,"mock":true,"realModels":false,"waiting":0},"window":"lab-e2f36794bffec80da572d68d87b707cb"},"mandate":{"attempt":1,"manifest":"8735e83315edf970c67a788e0030fcc03b59ee3964e4a54aa851a6151c7fea9a","operator":"demo-owner","owner":"demo-owner","profile":"synthetic-review-v2","release":false,"reviewer":"fixed-demo-rules-v2","source":"synthetic","window":"lab-e2f36794bffec80da572d68d87b707cb","zip":"c4efd9b30797ee98eca315e55ce9e4b5f69484abdfac5993973aa91f95ce6c96"}}''')
+          if digest(request) != '9aaab040295e3c0b01b3dc764265240bb2c3816f8facaf1cc07bb8594965def3':
+              raise SystemExit('Unexpected fixture')
+          window = 'lab-e2f36794bffec80da572d68d87b707cb'
+          policy = dict(profile='synthetic-review-v2', window=window, attempt=1,
+                        owner='demo-owner', operator='demo-owner', reviewer='fixed-demo-rules-v2',
+                        release=False, source='synthetic', manifest=token('manifest'), zip=token('transport'))
+          def inventory(side):
+              return {name:dict(type='file',uid=1002,gid=0,mode=0o644,links=1,sha256=token(side+'/'+name))
+                      for name in ('north','east','west')}
+
+          # Construct the expected reference from the policy, never from supplied observations.
+          def build_reference():
+              files = {'file'+str(i):token('file'+str(i)) for i in range(1,13)}
+              return dict(protocol=2, businessList=1, checkpoints=2, legacyReconciliation=1,
+                          revocations=True, consumed=True, schemaCompatible=True, runtime='demo-node',
+                          client='demo-client', commit='demo-code', tree='demo-tree',
+                          imageLock=token('image'), files=files)
+
+          def evaluate(req):
+              ref = build_reference()
+              obs = dict(current=inventory('current'), candidate=inventory('candidate'),
+                         mock=True, realModels=False, active=0, waiting=0, lockdown=True, killSwitch=True,
+                         database='simulated-ok', acl='simulated-ok', app='simulated-ok',
+                         files=ref['files'], imageLock=ref['imageLock'],
+                         compatibility={k:v for k,v in ref.items() if k not in ('files','imageLock')})
+              challenge = dict(window=window, nonce=token('demo-2805449'),
+                               mandate_sha256=digest(policy), observations=obs)
+              ok = data(req)==data(dict(mandate=policy,challenge=challenge))
+              return dict(decision='PASS' if ok else 'HOLD', request_sha256=digest(req),
+                          mandate_sha256=digest(req['mandate']), challenge_sha256=digest(req['challenge']),
+                          reference_sha256=digest(ref), reference=ref)
+
+          tests = [
+              ('current.north',None), ('candidate.east',None), ('candidate.west.uid',17),
+              ('current.east.mode',511), ('candidate.north.links',2), ('current.west.sha256','changed'),
+              ('files.file6','changed'), ('imageLock','changed'), ('lockdown',False), ('killSwitch',False),
+              ('mock',False), ('realModels',True), ('active',1), ('waiting',1), ('database',None),
+              ('acl','different'), ('app','different'), ('compatibility.protocol',1),
+              ('compatibility.schemaCompatible',1), ('compatibility.extra',True)
+          ]
+          checks = {}
+          for path, value in tests:
+              test = copy.deepcopy(request)
+              target = test['challenge']['observations']
+              *parents, field = path.split('.')
+              for key in parents:
+                  target = target[key]
+              if value is None:
+                  del target[field]
+              else:
+                  target[field] = value
+              checks[path] = evaluate(test)['decision']
+          for key,value in [('release',True), ('attempt',2), ('reviewer','demo-owner')]:
+              test = copy.deepcopy(request)
+              test['mandate'][key] = value
+              test['challenge']['mandate_sha256'] = digest(test['mandate'])
+              checks['mandate.'+key] = evaluate(test)['decision']
+          test = copy.deepcopy(request)
+          test['challenge']['nonce'] = token('other')
+          checks['nonce'] = evaluate(test)['decision']
+          review = evaluate(request)
+          if len(checks)!=24 or set(checks.values())!={'HOLD'} or review['decision']!='PASS':
+              raise SystemExit('Synthetic regression failure')
+          run = dict(run=os.environ['GITHUB_RUN_ID'], attempt=os.environ['GITHUB_RUN_ATTEMPT'],
+                     revision=os.environ['GITHUB_SHA'], repository_id=os.environ['GITHUB_REPOSITORY_ID'],
+                     experiment='synthetic-review-v2', reviewer=policy['reviewer'], release=False,
+                     window=window, review=review, negative_tests=checks)
+          if run['attempt']!='1' or run['repository_id']!='1504678804':
+              raise SystemExit('Wrong test context')
+          with open('review.json','xb') as f:
+              f.write(data(run))
+          print('Lab result '+data(run).decode().rstrip())
+          PY
+      - name: Attest the exact synthetic file
+        id: proof
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: review.json
+          create-storage-record: false
+      - name: Show public verification bundle for offline checks
+        env:
+          PUBLIC_BUNDLE: ${{ steps.proof.outputs.bundle-path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum review.json
+          python3 - <<'PY'
+          import json, os
+          with open(os.environ['PUBLIC_BUNDLE'], encoding='utf-8') as f:
+              proof = json.load(f)
+          if set(proof) != {'mediaType', 'verificationMaterial', 'dsseEnvelope'}:
+              raise SystemExit('Unexpected attestation format')
+          print('Public receipt ' + json.dumps(proof, separators=(',',':')))
+          PY
